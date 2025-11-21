@@ -73,6 +73,10 @@
     <activity android:name="RequestSendSmsPermissionActivity"
         android:screenOrientation="portrait"
        tools:ignore="DiscouragedApi"/>
+    <activity android:name="BiometricResultsActivity"
+        android:screenOrientation="portrait"
+        android:theme="@style/Theme.AppCompat.Light"
+       tools:ignore="DiscouragedApi"/>
     <activity android:name="DomainVerificationActivity"
       android:screenOrientation="portrait"
       tools:ignore="DiscouragedApi" />

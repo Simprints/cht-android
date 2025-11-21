@@ -42,6 +42,9 @@ import java.util.Optional;
 @SuppressWarnings({ "PMD.GodClass", "PMD.TooManyMethods" })
 public class EmbeddedBrowserActivity extends Activity {
 
+	// Static instance for BiometricResultsActivity to access
+	private static EmbeddedBrowserActivity instance;
+
 	private WebView container;
 	private SettingsStore settings;
 	private String appUrl;
@@ -50,6 +53,13 @@ public class EmbeddedBrowserActivity extends Activity {
 	private SmsSender smsSender;
 	private ChtExternalAppHandler chtExternalAppHandler;
 	private boolean isMigrationRunning = false;
+
+	/**
+	 * Get the current instance of EmbeddedBrowserActivity
+	 */
+	public static EmbeddedBrowserActivity getInstance() {
+		return instance;
+	}
 
 	private static final ValueCallback<String> IGNORE_RESULT = new ValueCallback<String>() {
 		public void onReceiveValue(String result) { /* ignore */ }
@@ -67,6 +77,9 @@ public class EmbeddedBrowserActivity extends Activity {
 	@SuppressLint("ClickableViewAccessibility")
 	@Override public void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
+
+		// Set static instance for BiometricResultsActivity
+		instance = this;
 
 		trace(this, "Starting webview...");
 
@@ -146,6 +159,13 @@ public class EmbeddedBrowserActivity extends Activity {
 		browseTo(appLinkData);
 	}
 
+	@Override
+	protected void onDestroy() {
+		// Clear static instance reference
+		instance = null;
+		super.onDestroy();
+	}
+
 	@SuppressWarnings("PMD.CallSuperFirst")
 	@Override
 	protected void onStart() {
@@ -186,6 +206,15 @@ public class EmbeddedBrowserActivity extends Activity {
 
 	@Override public void onBackPressed() {
 		trace(this, "onBackPressed()");
+
+		// First check if WebView has back history
+		if (container.canGoBack()) {
+			trace(this, "onBackPressed() :: WebView can go back, using WebView.goBack()");
+			container.goBack();
+			return;
+		}
+
+		// Otherwise, ask Angular if it can handle back
 		container.evaluateJavascript(
 				"angular.element(document.body).injector().get('AndroidApi').v1.back()",
 				backButtonHandler);
@@ -294,6 +323,13 @@ public class EmbeddedBrowserActivity extends Activity {
 		return false;
 	}
 
+	public void navigateToContact(String contactId) {
+		trace(this, "navigateToContact() :: Navigating to contact: %s", contactId);
+		// Simply set the hash - Angular will detect and route automatically
+		String navigationJs = String.format("window.location.hash = '#/contacts/%s';", contactId);
+		evaluateJavascript(navigationJs, false);
+	}
+
 //> PRIVATE HELPERS
 	private void locationRequestResolved() {
 		evaluateJavascript("window.CHTCore.AndroidApi.v1.locationPermissionRequestResolved();");
@@ -382,6 +418,14 @@ public class EmbeddedBrowserActivity extends Activity {
 		maj.setConnectivityManager((ConnectivityManager) this.getSystemService(Context.CONNECTIVITY_SERVICE));
 
 		container.addJavascriptInterface(maj, "medicmobile_android");
+
+		// Register JavaScript interface for biometric callbacks
+		container.addJavascriptInterface(new Object() {
+			@android.webkit.JavascriptInterface
+			public void updatePatientData(String guid, String patientDataJson) {
+				BiometricResultsActivity.updatePatientData(guid, patientDataJson);
+			}
+		}, "AndroidBiometric");
 	}
 
 	private void enableStorage(WebView container) {
